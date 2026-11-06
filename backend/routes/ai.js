@@ -45,35 +45,22 @@ Be specific, practical and concise. Priority score should be 1-10.`;
     });
 
     const data = await response.json();
-    const text = data.content[0].text;
+    if (!response.ok) {
+      console.error('Anthropic analysis request failed:', data.error?.message || response.statusText);
+      return res.status(502).json({ message: 'AI analysis service unavailable' });
+    }
+    const text = data.content?.find(block => block.type === 'text')?.text;
+    if (!text) return res.status(502).json({ message: 'AI analysis returned an invalid response' });
 
     // Parse JSON from response
     const jsonMatch = text.match(/\{[\s\S]*\}/);
-    const analysis = jsonMatch ? JSON.parse(jsonMatch[0]) : {
-      detectedIssues: ['Waste accumulation detected'],
-      recommendedActions: ['Schedule immediate pickup', 'Notify municipal authority'],
-      priorityScore: 5,
-      estimatedResolutionTime: '2-3 days',
-      environmentalImpact: 'Moderate impact on local environment',
-      preventionTips: ['Use designated bins', 'Report issues early'],
-      nearbyResources: ['Local waste management center']
-    };
+    if (!jsonMatch) return res.status(502).json({ message: 'AI analysis returned an invalid response' });
+    const analysis = JSON.parse(jsonMatch[0]);
 
     res.json({ analysis });
   } catch (err) {
     console.error('AI Analysis error:', err);
-    // Fallback response
-    res.json({
-      analysis: {
-        detectedIssues: ['Waste management issue reported'],
-        recommendedActions: ['Contact municipal waste department', 'Place warning signs if hazardous'],
-        priorityScore: 5,
-        estimatedResolutionTime: '3-5 days',
-        environmentalImpact: 'Local environmental impact detected',
-        preventionTips: ['Use designated garbage bins', 'Participate in community clean drives'],
-        nearbyResources: ['Municipal waste helpline: 1800-XXX-XXXX']
-      }
-    });
+    res.status(502).json({ message: 'AI analysis unavailable' });
   }
 });
 
@@ -81,11 +68,13 @@ Be specific, practical and concise. Priority score should be 1-10.`;
 router.post('/analyze/:reportId', auth, async (req, res) => {
   try {
     const { analysis } = req.body;
-    const report = await Report.findByIdAndUpdate(
-      req.params.reportId,
-      { aiAnalysis: analysis },
-      { new: true }
-    );
+    const report = await Report.findById(req.params.reportId);
+    if (!report) return res.status(404).json({ message: 'Report not found' });
+    if (report.reporter.toString() !== req.user._id.toString() && !['admin', 'municipal_officer'].includes(req.user.role)) {
+      return res.status(403).json({ message: 'Not authorized' });
+    }
+    report.aiAnalysis = analysis;
+    await report.save();
     res.json(report);
   } catch (err) {
     res.status(500).json({ message: err.message });

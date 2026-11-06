@@ -24,17 +24,15 @@ export default function Reports() {
     if (filters.status) params.append('status', filters.status);
     if (filters.category) params.append('category', filters.category);
     if (filters.severity) params.append('severity', filters.severity);
+    if (search.trim()) params.append('search', search.trim());
 
     axios.get(`/api/reports?${params}`)
       .then(res => { setReports(res.data.reports); setTotal(res.data.total); setPages(res.data.pages); })
+      .catch(() => { setReports([]); setTotal(0); setPages(1); })
       .finally(() => setLoading(false));
-  }, [page, filters]);
+  }, [page, filters, search]);
 
-  const filtered = search ? reports.filter(r =>
-    r.title?.toLowerCase().includes(search.toLowerCase()) ||
-    r.location?.address?.toLowerCase().includes(search.toLowerCase()) ||
-    r.location?.city?.toLowerCase().includes(search.toLowerCase())
-  ) : reports;
+  useEffect(() => { setPage(1); }, [filters, search]);
 
   return (
     <div className="page-container">
@@ -66,13 +64,13 @@ export default function Reports() {
       {/* Grid */}
       {loading ? (
         <div className="loading-screen" style={{ minHeight: 300 }}><div className="loader" /></div>
-      ) : filtered.length === 0 ? (
+      ) : reports.length === 0 ? (
         <div className="glass-card" style={{ padding: 60, textAlign: 'center', color: 'var(--text-muted)' }}>
           No reports found matching your filters.
         </div>
       ) : (
         <div className="grid-3">
-          {filtered.map((r, i) => (
+          {reports.map((r, i) => (
             <Link to={`/reports/${r._id}`} key={r._id} style={{ textDecoration: 'none' }}>
               <div className={`glass-card report-card stagger-${(i % 4) + 1} animate-fadeInUp`} style={{ height: '100%' }}>
                 {r.images?.[0] ? (

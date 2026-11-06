@@ -1,5 +1,4 @@
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
 require('dotenv').config();
 
 const User = require('./models/User');
@@ -14,13 +13,12 @@ async function seed() {
   await Report.deleteMany({});
 
   // Create users
-  const adminPw = await bcrypt.hash('admin123', 12);
-  const userPw = await bcrypt.hash('user123', 12);
+  // User's pre-save hook hashes plaintext passwords.
 
   const admin = await User.create({
     name: 'Admin User',
     email: 'admin@cleancity.com',
-    password: adminPw,
+    password: 'admin123',
     role: 'admin',
     points: 500,
     reportsSubmitted: 10,
@@ -30,7 +28,7 @@ async function seed() {
   const citizen = await User.create({
     name: 'Ravi Kumar',
     email: 'user@cleancity.com',
-    password: userPw,
+    password: 'user123',
     role: 'citizen',
     points: 120,
     reportsSubmitted: 6,
@@ -40,7 +38,7 @@ async function seed() {
   const officer = await User.create({
     name: 'Priya Sharma',
     email: 'officer@cleancity.com',
-    password: userPw,
+    password: 'user123',
     role: 'municipal_officer',
     points: 300,
     reportsSubmitted: 2,

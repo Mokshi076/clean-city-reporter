@@ -3,28 +3,43 @@ const router = express.Router();
 const Report = require('../models/Report');
 const User = require('../models/User');
 const { auth, adminAuth } = require('../middleware/auth');
-const { upload } = require('../middleware/cloudinary');
+const { upload, cloudinary } = require('../middleware/cloudinary');
 
 // Get all reports (with filters)
 router.get('/', async (req, res) => {
   try {
-    const { status, category, severity, page = 1, limit = 10, lat, lng, radius = 5000 } = req.query;
+    const { status, category, severity, search = '' } = req.query;
+    const page = Number.parseInt(req.query.page, 10) || 1;
+    const requestedLimit = Number.parseInt(req.query.limit, 10) || 10;
+    const limit = Math.min(Math.max(requestedLimit, 1), 100);
+    if (page < 1) return res.status(400).json({ message: 'Page must be a positive integer' });
     const filter = {};
     if (status) filter.status = status;
     if (category) filter.category = category;
     if (severity) filter.severity = severity;
+    const queryText = search.trim().slice(0, 100);
+    if (queryText) {
+      const escapedSearch = queryText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escapedSearch, 'i');
+      filter.$or = [
+        { title: searchRegex },
+        { description: searchRegex },
+        { 'location.address': searchRegex },
+        { 'location.city': searchRegex }
+      ];
+    }
 
     let query = Report.find(filter)
-      .populate('reporter', 'name avatar email')
-      .populate('assignedTo', 'name email')
+      .populate('reporter', 'name avatar')
+      .populate('assignedTo', 'name')
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
-      .limit(parseInt(limit));
+      .limit(limit);
 
     const reports = await query;
     const total = await Report.countDocuments(filter);
 
-    res.json({ reports, total, pages: Math.ceil(total / limit), currentPage: parseInt(page) });
+    res.json({ reports, total, pages: Math.ceil(total / limit), currentPage: page });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -55,8 +70,8 @@ router.get('/nearby', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const report = await Report.findById(req.params.id)
-      .populate('reporter', 'name avatar email phone')
-      .populate('assignedTo', 'name email')
+      .populate('reporter', 'name avatar')
+      .populate('assignedTo', 'name')
       .populate('comments.user', 'name avatar');
     if (!report) return res.status(404).json({ message: 'Report not found' });
     res.json(report);
@@ -94,7 +109,7 @@ router.post('/', auth, upload.array('images', 5), async (req, res) => {
       $inc: { reportsSubmitted: 1, points: 10 }
     });
 
-    const populated = await Report.findById(report._id).populate('reporter', 'name avatar email');
+    const populated = await Report.findById(report._id).populate('reporter', 'name avatar');
     res.status(201).json(populated);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -105,13 +120,17 @@ router.post('/', auth, upload.array('images', 5), async (req, res) => {
 router.put('/:id/status', adminAuth, async (req, res) => {
   try {
     const { status, note } = req.body;
+    const allowedStatuses = ['pending', 'under_review', 'in_progress', 'resolved', 'rejected'];
+    if (!allowedStatuses.includes(status)) return res.status(400).json({ message: 'Invalid report status' });
     const report = await Report.findById(req.params.id);
     if (!report) return res.status(404).json({ message: 'Report not found' });
 
+    const wasResolved = report.status === 'resolved';
     report.status = status;
     report.statusHistory.push({ status, updatedBy: req.user._id, note: note || '' });
-    if (status === 'resolved') {
+    if (status === 'resolved' && !wasResolved && !report.resolutionRewarded) {
       report.resolvedAt = new Date();
+      report.resolutionRewarded = true;
       await User.findByIdAndUpdate(report.reporter, { $inc: { reportsResolved: 1, points: 20 } });
     }
     if (status === 'in_progress') report.assignedTo = req.user._id;
@@ -178,7 +197,21 @@ router.delete('/:id', auth, async (req, res) => {
     if (report.reporter.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
       return res.status(403).json({ message: 'Not authorized' });
     }
+    if (report.images?.length) {
+      await Promise.all(report.images.filter(image => image.publicId).map(image =>
+        cloudinary.uploader.destroy(image.publicId).catch(err => {
+          console.error('Cloudinary image deletion failed:', err.message);
+        })
+      ));
+    }
     await report.deleteOne();
+    await User.findByIdAndUpdate(report.reporter, {
+      $inc: {
+        reportsSubmitted: -1,
+        reportsResolved: report.status === 'resolved' ? -1 : 0,
+        points: report.status === 'resolved' ? -30 : -10
+      }
+    });
     res.json({ message: 'Report deleted' });
   } catch (err) {
     res.status(500).json({ message: err.message });

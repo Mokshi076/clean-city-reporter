@@ -18,10 +18,13 @@ router.get('/overview', async (req, res) => {
       { $group: { _id: '$category', count: { $sum: 1 } } }
     ]);
 
-    const last7Days = await Report.aggregate([
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setUTCHours(0, 0, 0, 0);
+    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
+    const dailyCounts = await Report.aggregate([
       {
         $match: {
-          createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
+          createdAt: { $gte: sevenDaysAgo }
         }
       },
       {
@@ -32,6 +35,13 @@ router.get('/overview', async (req, res) => {
       },
       { $sort: { _id: 1 } }
     ]);
+    const countsByDate = new Map(dailyCounts.map(day => [day._id, day.count]));
+    const last7Days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(sevenDaysAgo);
+      date.setUTCDate(sevenDaysAgo.getUTCDate() + index);
+      const key = date.toISOString().slice(0, 10);
+      return { _id: key, count: countsByDate.get(key) || 0 };
+    });
 
     const severityCounts = await Report.aggregate([
       { $group: { _id: '$severity', count: { $sum: 1 } } }

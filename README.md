@@ -1,185 +1,91 @@
-# 🌿 Clean City Reporter
-### AI-Powered Waste Management Platform for Smart Cities
+# Clean City Reporter
 
-A full-stack MERN application with 3D animations, AI analysis, and real-time complaint tracking.
+An AI-assisted community platform for reporting waste and cleanliness issues. The project contains a React frontend, an Express API, and MongoDB storage.
 
----
+## Project structure
 
-## 📁 Project Structure
-
-```
-clean-city-reporter/
-├── backend/          # Node.js + Express + MongoDB API
-│   ├── models/       # User, Report schemas
-│   ├── routes/       # auth, reports, ai, stats, users
-│   ├── middleware/   # JWT auth, Cloudinary upload
-│   └── server.js
-└── frontend/         # React app with 3D Three.js + Leaflet maps
-    └── src/
-        ├── pages/    # Home, Reports, Dashboard, AdminPanel, MapView...
-        ├── components/ # Navbar
-        └── context/  # AuthContext
+```text
+backend/
+  middleware/   JWT authentication and Cloudinary uploads
+  models/       Mongoose User and Report schemas
+  routes/       Auth, reports, users, AI, and statistics APIs
+  server.js
+  seed.js       Recreates the demo database (destructive)
+frontend/
+  src/components/
+  src/context/  Authentication state
+  src/pages/    Application screens
+docker-compose.yml
 ```
 
----
+## Run locally
 
-## 🚀 Quick Start
+Requirements: Node.js 18 or newer, MongoDB, and (for image uploads and AI) Cloudinary and Anthropic credentials.
 
-### Prerequisites
-- Node.js 18+
-- MongoDB (local or Atlas)
-- Cloudinary account (for image uploads)
-- Anthropic API key (for AI features)
+1. Start MongoDB and create `backend/.env` with:
 
----
+   ```env
+   PORT=5000
+   MONGO_URI=mongodb://localhost:27017/cleancity
+   JWT_SECRET=replace_with_a_long_random_secret
+   CLIENT_URL=http://localhost:3000
+   CLOUDINARY_CLOUD_NAME=your_cloud_name
+   CLOUDINARY_API_KEY=your_api_key
+   CLOUDINARY_API_SECRET=your_api_secret
+   ANTHROPIC_API_KEY=your_anthropic_api_key
+   ```
 
-### 1. Backend Setup
+2. Start the API:
+
+   ```bash
+   cd backend
+   npm install
+   npm run dev
+   ```
+
+3. In a second terminal, start the frontend:
+
+   ```bash
+   cd frontend
+   npm install
+   npm start
+   ```
+
+The frontend runs at `http://localhost:3000` and proxies `/api` requests to `http://localhost:5000` in development.
+
+## Run with Docker Compose
+
+From the repository root, provide the optional Cloudinary and Anthropic values through the shell or a root `.env` file, then run:
 
 ```bash
-cd backend
-cp .env.example .env
-# Fill in your values in .env
-npm install
-npm run dev
+docker compose up --build
 ```
 
-**.env values needed:**
-```
-PORT=5000
-MONGO_URI=mongodb://localhost:27017/cleancity
-JWT_SECRET=your_secret_here
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-ANTHROPIC_API_KEY=sk-ant-...
-```
+Compose starts MongoDB, the API, and the frontend. Its MongoDB URI is configured for the Compose network. Change the example `JWT_SECRET` in `docker-compose.yml` before using this setup outside local development.
 
----
+## Demo data
 
-### 2. Frontend Setup
+With the API environment configured, run `node seed.js` from `backend/`. **This deletes all existing users and reports in the configured database before recreating the demo data.** Demo accounts:
 
-```bash
-cd frontend
-npm install
-npm start
-```
-
-App runs at **http://localhost:3000**
-
----
-
-### 3. Seed Demo Data (Optional)
-
-```bash
-cd backend
-node seed.js
-```
-
-This creates:
 - Admin: `admin@cleancity.com` / `admin123`
+- Officer: `officer@cleancity.com` / `user123`
 - Citizen: `user@cleancity.com` / `user123`
-- Sample reports with locations
 
----
+## Main features
 
-## ✨ Features
+- JWT-based registration, login, and role-gated administration
+- Report creation with up to five Cloudinary-hosted photos
+- Status tracking, comments, upvotes, and location-based map views
+- Dashboard analytics and a community leaderboard
+- Optional Anthropic-powered report analysis and EcoBot chat
 
-| Feature | Description |
-|---|---|
-| 🗑️ Report Issues | Upload photos, set location, describe the problem |
-| 🤖 AI Analysis | Claude AI analyzes severity, recommends actions |
-| 📍 Map View | Interactive dark map with all reports plotted |
-| 📊 Dashboard | Charts, personal stats, complaint tracking |
-| 👮 Admin Panel | Status management, user management |
-| 🏆 Leaderboard | Gamification with points and rankings |
-| 🔐 Auth | JWT-based login/register with role system |
-| 📸 Photos | Cloudinary image upload, up to 5 per report |
-| 💬 Comments | Community discussion on each report |
-| 👍 Upvotes | Upvote to prioritize critical issues |
+## API overview
 
----
+- Auth: `/api/auth/register`, `/api/auth/login`, `/api/auth/me`
+- Reports: `/api/reports`, `/api/reports/:id`, `/api/reports/nearby`
+- Statistics: `/api/stats/overview`, `/api/stats/leaderboard`
+- Users: `/api/users` (administrative routes require an authorized role)
+- AI: `/api/ai/analyze`, `/api/ai/chat`
+- Health: `/api/health`
 
-## 🛠️ Tech Stack
-
-**Frontend:**
-- React 18 with React Router v6
-- Three.js (3D globe animation on homepage)
-- Leaflet + React-Leaflet (interactive maps)
-- Recharts (analytics charts)
-- Framer Motion (page animations)
-- React Dropzone (drag-drop file upload)
-
-**Backend:**
-- Node.js + Express.js
-- MongoDB + Mongoose (geospatial queries with 2dsphere index)
-- JWT authentication + bcryptjs
-- Cloudinary (image storage)
-- Anthropic Claude API (AI analysis)
-
----
-
-## 🌐 API Endpoints
-
-### Auth
-- `POST /api/auth/register` - Register user
-- `POST /api/auth/login` - Login
-- `GET /api/auth/me` - Get current user
-
-### Reports
-- `GET /api/reports` - List all (filterable)
-- `GET /api/reports/:id` - Single report
-- `POST /api/reports` - Create (auth required, supports multipart)
-- `PUT /api/reports/:id/status` - Update status (admin)
-- `POST /api/reports/:id/upvote` - Toggle upvote
-- `POST /api/reports/:id/comments` - Add comment
-- `GET /api/reports/user/my-reports` - My reports
-- `GET /api/reports/nearby` - Nearby reports (geospatial)
-
-### AI
-- `POST /api/ai/analyze` - Analyze report with Claude
-- `POST /api/ai/chat` - EcoBot chat
-- `POST /api/ai/analyze/:reportId` - Save AI analysis to report
-
-### Stats
-- `GET /api/stats/overview` - Dashboard stats
-- `GET /api/stats/leaderboard` - Top users
-
----
-
-## 🎨 Design System
-
-- **Color**: Dark green futuristic theme (`#030712` bg, `#22c55e` accent)
-- **Fonts**: Exo 2 (display) + Space Mono (numbers)
-- **Effects**: Glassmorphism cards, 3D globe, animated gradients
-- **Maps**: Dark CartoDB tiles for reports map
-
----
-
-## 🔮 AI Features
-
-1. **Report Analysis** - Claude analyzes each report for:
-   - Detected issues list
-   - Recommended municipal actions
-   - Priority score (1-10)
-   - Estimated resolution time
-   - Environmental impact assessment
-   - Prevention tips
-
-2. **EcoBot Chat** - Embedded AI chatbot for:
-   - Waste disposal guidance
-   - Recycling tips
-   - How to file reports
-
----
-
-## 📱 Roles
-
-| Role | Permissions |
-|---|---|
-| `citizen` | File reports, upvote, comment |
-| `municipal_officer` | All citizen + update report status |
-| `admin` | All officer + user management |
-
----
-
-Built with ❤️ for Smart Cities · Sustainability · AI for Good
+Most report mutations require a JWT. Report listing supports `status`, `category`, `severity`, `search`, `page`, and `limit` query parameters.
